@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Schedule a Meeting</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --success-bg: #ecfdf5;
+      --success-border: #a7f3d0;
+      --success-text: #065f46;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); margin: 0; padding: 24px; display: flex; justify-content: center; }
+    .container { background: var(--card); border: 1px solid var(--border); border-radius: 14px; max-width: 780px; width: 100%; padding: 28px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-bottom: 20px; }
+    .duration-bar { display: inline-flex; background: #f1f5f9; border-radius: 10px; padding: 4px; margin-bottom: 22px; }
+    .duration-btn { border: none; background: transparent; padding: 8px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; color: var(--muted); transition: 0.15s; }
+    .duration-btn.active { background: var(--card); color: var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.95rem; margin-bottom: 14px; }
+    .slots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 290px; overflow-y: auto; }
+    .slot-btn { padding: 10px; border: 1px solid var(--primary); color: var(--primary); background: #fff; border-radius: 8px; font-weight: 600; cursor: pointer; transition: 0.15s; }
+    .slot-btn:hover { background: #eff6ff; }
+    .slot-btn.selected { background: var(--primary); color: #fff; }
+    .submit-btn { width: 100%; padding: 12px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    .submit-btn:hover { background: var(--primary-hover); }
+    .submit-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+    .status { margin-top: 16px; padding: 12px; border-radius: 8px; font-size: 0.92rem; display: none; }
+    .status.error { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .hint { font-size: 0.82rem; color: var(--muted); margin-top: -8px; margin-bottom: 14px; }
+
+    /* Confirmation view */
+    .confirmation-card { display: none; border: 1px solid var(--success-border); background: var(--success-bg); border-radius: 12px; padding: 24px; }
+    .confirmation-card.active { display: block; }
+    .confirmation-card h2 { margin: 0 0 8px; color: var(--success-text); font-size: 1.4rem; }
+    .confirmation-card p.thanks { margin: 0 0 18px; color: var(--text); font-size: 1rem; line-height: 1.5; }
+    .meet-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .meet-link { color: var(--primary); font-weight: 600; word-break: break-all; }
+    .summary-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+    .summary-table th, .summary-table td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 0.92rem; vertical-align: top; }
+    .summary-table tr:last-child th, .summary-table tr:last-child td { border-bottom: none; }
+    .summary-table th { width: 34%; color: var(--muted); font-weight: 600; background: #f8fafc; }
+    .actions-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn-secondary { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 600; cursor: pointer; font-size: 0.92rem; }
+    .btn-secondary:hover { background: #f1f5f9; }
+    .btn-primary-sm { padding: 10px 16px; border-radius: 8px; border: none; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; font-size: 0.92rem; }
+    .btn-primary-sm:hover { background: var(--primary-hover); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="bookingView">
+      <h1>Book a Meeting</h1>
+      <div class="subtitle" id="tzSubtitle">Select a duration and date.</div>
+
+      <div class="duration-bar">
+        <button type="button" class="duration-btn active" data-duration="30">30 Minutes</button>
+        <button type="button" class="duration-btn" data-duration="60">1 Hour</button>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="datePicker">1. Choose a Date</label>
+          <input type="date" id="datePicker" />
+          <div class="hint">Wednesdays are unavailable.</div>
+
+          <label>2. Available Time Slots</label>
+          <div id="slotsContainer" class="slots-grid">
+            <div style="color: var(--muted); font-size: 0.9rem;">Select a date to view times.</div>
+          </div>
+        </div>
+
+        <form id="bookingForm">
+          <label for="guestName">Your Name</label>
+          <input type="text" id="guestName" required placeholder="Jane Doe" />
+
+          <label for="guestEmail">Your Email</label>
+          <input type="email" id="guestEmail" required placeholder="jane@example.com" />
+
+          <label for="notes">Topic / Notes (Optional)</label>
+          <textarea id="notes" rows="3" placeholder="What would you like to discuss?"></textarea>
+
+          <button type="submit" id="submitBtn" class="submit-btn" disabled>Confirm & Send Invite</button>
+          <div id="statusBox" class="status"></div>
+        </form>
+      </div>
+    </div>
+
+    <div id="confirmationView" class="confirmation-card" aria-live="polite">
+      <h2 id="confirmHeading">Thank you!</h2>
+      <p class="thanks" id="confirmMessage"></p>
+
+      <div class="meet-box">
+        <div>
+          <div style="font-size: 0.8rem; color: var(--muted); font-weight: 600; margin-bottom: 4px;">GOOGLE MEET DETAILS</div>
+          <div id="meetDetails" class="meet-link">Pending from calendar invite...</div>
+        </div>
+        <button type="button" id="copyMeetBtn" class="btn-secondary" style="display: none;">Copy Link</button>
+      </div>
+
+      <table class="summary-table">
+        <tbody id="summaryBody"></tbody>
+      </table>
+
+      <div class="actions-row">
+        <button type="button" id="downloadIcsBtn" class="btn-primary-sm">Download Calendar Invite (.ics)</button>
+        <button type="button" id="bookAnotherBtn" class="btn-secondary">Book Another Meeting</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzezxRBELlqG-bp4jInJ3CYsJchYdL0fZrvAcAQS-JhcJbCPTExDvacq7ZVwvIlyjSdBA/exec';
+    const HOST_NAME = 'Venkata Duggirala';
+
+    const guestTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const guestTzShort = new Intl.DateTimeFormat('en-US', {
+      timeZone: guestTimeZone,
+      timeZoneName: 'short'
+    }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value || guestTimeZone;
+
+    document.getElementById('tzSubtitle').textContent =
+      `Select a duration and date. Times are shown in your local time (${guestTimeZone} / ${guestTzShort}).`;
+
+    function formatGuestTime(isoString) {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: guestTimeZone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+      }).format(new Date(isoString));
+    }
+
+    function formatGuestDate(isoString) {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone: guestTimeZone,
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      }).format(new Date(isoString));
+    }
+
+    function formatIcsUtc(date) {
+      return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    }
+
+    function escapeIcsText(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r?\n/g, '\\n');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = String(str || '');
+      return div.innerHTML;
+    }
+
+    let selectedDuration = 30;
+    let selectedSlot = null;
+    let lastBooking = null;
+
+    const bookingView = document.getElementById('bookingView');
+    const confirmationView = document.getElementById('confirmationView');
+    const datePicker = document.getElementById('datePicker');
+    const slotsContainer = document.getElementById('slotsContainer');
+    const submitBtn = document.getElementById('submitBtn');
+    const statusBox = document.getElementById('statusBox');
+
+    const todayLocal = new Intl.DateTimeFormat('en-CA', {
+      timeZone: guestTimeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+    datePicker.min = todayLocal;
+    datePicker.value = todayLocal;
+
+    document.querySelectorAll('.duration-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedDuration = Number(btn.dataset.duration);
+        loadSlots();
+      });
+    });
+
+    datePicker.addEventListener('change', loadSlots);
+
+    async function loadSlots() {
+      selectedSlot = null;
+      submitBtn.disabled = true;
+      statusBox.className = 'status';
+      const dateStr = datePicker.value;
+      if (!dateStr) return;
+
+      slotsContainer.innerHTML = '<div style="color: var(--muted); font-size: 0.9rem;">Checking availability...</div>';
+
+      try {
+        const res = await fetch(`${API_URL}?date=${encodeURIComponent(dateStr)}&duration=${selectedDuration}`);
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error);
+
+        if (!data.slots || data.slots.length === 0) {
+          slotsContainer.innerHTML = '<div style="color: var(--muted); font-size: 0.9rem; grid-column: 1 / -1;">No open slots on this date.</div>';
+          return;
+        }
+
+        slotsContainer.innerHTML = '';
+        data.slots.forEach(slot => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'slot-btn';
+          btn.textContent = formatGuestTime(slot.startIso);
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            selectedSlot = slot;
+            submitBtn.disabled = false;
+          });
+          slotsContainer.appendChild(btn);
+        });
+      } catch (err) {
+        slotsContainer.innerHTML = `<div style="color: #991b1b; font-size: 0.9rem; grid-column: 1 / -1;">Error loading times: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedSlot) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Booking...';
+      statusBox.className = 'status';
+
+      const payload = {
+        startIso: selectedSlot.startIso,
+        duration: selectedDuration,
+        guestTimeZone: guestTimeZone,
+        guestName: document.getElementById('guestName').value.trim(),
+        guestEmail: document.getElementById('guestEmail').value.trim(),
+        notes: document.getElementById('notes').value.trim()
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (!result.success) throw new Error(result.error || 'Booking failed.');
+
+        lastBooking = {
+          ...payload,
+          eventId: result.eventId || '',
+          meetLink: result.meetLink || ''
+        };
+
+        renderConfirmation(lastBooking);
+        document.getElementById('bookingForm').reset();
+        loadSlots();
+      } catch (err) {
+        statusBox.className = 'status error';
+        statusBox.textContent = err.message;
+        submitBtn.disabled = false;
+      } finally {
+        submitBtn.textContent = 'Confirm & Send Invite';
+      }
+    });
+
+    function renderConfirmation(booking) {
+      const start = new Date(booking.startIso);
+      const end = new Date(start.getTime() + booking.duration * 60000);
+      const timeRange = `${formatGuestTime(start.toISOString())} – ${formatGuestTime(end.toISOString())} (${guestTzShort})`;
+
+      document.getElementById('confirmHeading').textContent = `Thank you, ${booking.guestName}!`;
+      document.getElementById('confirmMessage').textContent =
+        `Your meeting request is confirmed, and we are looking forward to meeting with you on ${formatGuestDate(booking.startIso)} at ${timeRange}. A Google Calendar invite has also been sent to ${booking.guestEmail}.`;
+
+      const meetDetails = document.getElementById('meetDetails');
+      const copyMeetBtn = document.getElementById('copyMeetBtn');
+      if (booking.meetLink) {
+        meetDetails.innerHTML = `<a href="${escapeHtml(booking.meetLink)}" target="_blank" rel="noopener noreferrer" class="meet-link">${escapeHtml(booking.meetLink)}</a>`;
+        copyMeetBtn.style.display = 'inline-block';
+        copyMeetBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(booking.meetLink);
+            copyMeetBtn.textContent = 'Copied!';
+            setTimeout(() => { copyMeetBtn.textContent = 'Copy Link'; }, 2000);
+          } catch (_) {
+            copyMeetBtn.textContent = 'Copy failed';
+          }
+        };
+      } else {
+        meetDetails.textContent = 'Google Meet link is included in your email/calendar invite.';
+        copyMeetBtn.style.display = 'none';
+      }
+
+      const rows = [
+        ['Guest Name', booking.guestName],
+        ['Guest Email', booking.guestEmail],
+        ['Date', formatGuestDate(booking.startIso)],
+        ['Time', timeRange],
+        ['Duration', booking.duration === 60 ? '1 Hour (60 minutes)' : '30 Minutes'],
+        ['Guest Time Zone', booking.guestTimeZone],
+        ['Notes / Topic', booking.notes || 'None provided']
+      ];
+
+      document.getElementById('summaryBody').innerHTML = rows
+        .map(([label, val]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(val)}</td></tr>`)
+        .join('');
+
+      bookingView.style.display = 'none';
+      confirmationView.classList.add('active');
+    }
+
+    document.getElementById('downloadIcsBtn').addEventListener('click', () => {
+      if (!lastBooking) return;
+      const start = new Date(lastBooking.startIso);
+      const end = new Date(start.getTime() + lastBooking.duration * 60000);
+      const uid = `${lastBooking.eventId || Date.now()}@booking.local`;
+
+      const descParts = [
+        `Meeting between ${lastBooking.guestName} and ${HOST_NAME}.`,
+        lastBooking.meetLink ? `Google Meet: ${lastBooking.meetLink}` : '',
+        lastBooking.notes ? `Notes: ${lastBooking.notes}` : ''
+      ].filter(Boolean);
+
+      const icsContent = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Booking Page//Calendar Invite//EN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:${escapeIcsText(uid)}`,
+        `DTSTAMP:${formatIcsUtc(new Date())}`,
+        `DTSTART:${formatIcsUtc(start)}`,
+        `DTEND:${formatIcsUtc(end)}`,
+        `SUMMARY:${escapeIcsText(`${lastBooking.duration}-Min Meeting: ${lastBooking.guestName} & ${HOST_NAME}`)}`,
+        `DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`,
+        `LOCATION:${escapeIcsText(lastBooking.meetLink || 'Google Meet')}`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `meeting-${datePicker.value || 'invite'}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('bookAnotherBtn').addEventListener('click', () => {
+      confirmationView.classList.remove('active');
+      bookingView.style.display = 'block';
+    });
+
+    loadSlots();
+  </script>
+</body>
+</html>
